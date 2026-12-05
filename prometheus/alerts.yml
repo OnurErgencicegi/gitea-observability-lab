@@ -1,0 +1,11 @@
+groups:
+  - name: gitea
+    rules:
+      - alert: GiteaCalismiyor
+        expr: gitea_health_up == 0
+        for: 1m
+        annotations: {summary: "Gitea saglik kontrolu basarisiz"}
+      - alert: GiteaYavas
+        expr: gitea_health_duration_seconds > 1
+        for: 5m
+        annotations: {summary: "Saglik kontrolu 1 saniyeden uzun suruyor"}

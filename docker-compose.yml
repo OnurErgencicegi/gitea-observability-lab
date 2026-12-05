@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: gitea
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env dosyasini olusturun}
+      POSTGRES_DB: gitea
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gitea"]
+      interval: 5s
+      retries: 20
+  gitea:
+    image: gitea/gitea:1
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: db:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: ${DB_PASSWORD}
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__metrics__ENABLED: "true"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [gitea:/data]
+  exporter:
+    build: ./exporter
+    environment:
+      TARGET_URL: http://gitea:3000/api/healthz
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+      OTEL_SERVICE_NAME: gitea-exporter
+  prometheus:
+    image: prom/prometheus:latest
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prom:/prometheus
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?.env dosyasini olusturun}
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+  loki:
+    image: grafana/loki:3.5.0
+  alloy:
+    image: grafana/alloy:v1.9.1
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Dikkat: Docker soketi guclu bir yetkidir, yalnizca yerel deneme icin.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+  tempo:
+    image: grafana/tempo:2.8.1
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo.yml:ro
+volumes: {db: {}, gitea: {}, prom: {}}
